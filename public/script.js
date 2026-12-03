@@ -951,9 +951,12 @@ async function loadSchoolAnnouncements() {
     return;
   }
 
-  // dated school announcements are events and show in the Upcoming events box
-  // above; this section keeps the general (undated) school news
-  const upcoming = announcements.filter(a => !a.event_date).slice(0, 6);
+  // "Updates from SHZB" at the top of the homepage: the newest admin posts
+  // without a date (dated ones are events and appear in Upcoming events)
+  const upcoming = announcements
+    .filter(a => !a.event_date)
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .slice(0, 3);
 
   $("announcements-section").hidden = upcoming.length === 0;
   const list = $("announcements-list");

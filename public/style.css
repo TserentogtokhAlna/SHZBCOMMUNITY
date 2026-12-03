@@ -4691,3 +4691,34 @@ body.lightbox-open {
   border-radius: 3px;
   background: #fff;
 }
+
+/* ---------- "Updates from SHZB" (admin posts) at the top of the homepage ---------- */
+
+.home-updates {
+  margin: 0 0 30px;
+  padding: 18px 20px 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(3, 193, 217, 0.35);
+  background: linear-gradient(135deg, rgba(3, 193, 217, 0.1), var(--bg-panel) 55%);
+}
+
+.home-updates .home-section-head .section-subheading {
+  color: var(--text-heading);
+}
+
+.updates-crest {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.home-updates .announcements-list {
+  margin-bottom: 14px;
+}
+
+.home-updates .announcement-card.is-compact .announcement-card-description {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
