@@ -860,43 +860,81 @@ function drawLeaderboard() {
 
 const POST_SELECT = "*, club:clubs(id, name, category, logo_url, status), photos:club_post_photos(url, position)";
 
+// Club events and dated school announcements (posted by admins), soonest first.
 async function renderHomeUpcoming() {
   const el = $("home-upcoming");
   el.innerHTML = loadingHtml("Loading events…");
-  const { data, error } = await supabaseClient
-    .from("club_posts")
-    .select(POST_SELECT)
-    .eq("kind", "event")
-    .eq("status", "approved")
-    .gte("event_date", todayDateStr())
-    .order("event_date", { ascending: true })
-    .order("start_time", { ascending: true, nullsFirst: true })
-    .limit(6);
-  if (error) {
+  const [{ data, error }, { data: school, error: schoolErr }] = await Promise.all([
+    supabaseClient
+      .from("club_posts")
+      .select(POST_SELECT)
+      .eq("kind", "event")
+      .eq("status", "approved")
+      .gte("event_date", todayDateStr())
+      .order("event_date", { ascending: true })
+      .order("start_time", { ascending: true, nullsFirst: true })
+      .limit(6),
+    supabaseClient
+      .from("announcements")
+      .select("*")
+      .not("event_date", "is", null)
+      .gte("event_date", new Date().toISOString())
+      .order("event_date", { ascending: true })
+      .limit(6),
+  ]);
+  if (error && schoolErr) {
     el.innerHTML = errorStateHtml("Couldn't load events.");
     return;
   }
-  const events = data.filter(p => p.club && p.club.status === "approved");
-  if (events.length === 0) {
+
+  const items = [
+    ...(data || []).filter(p => p.club && p.club.status === "approved").map(ev => {
+      const at = parseDateOnly(ev.event_date);
+      if (ev.start_time) {
+        const [h, m] = ev.start_time.split(":").map(Number);
+        at.setHours(h, m);
+      }
+      return {
+        at,
+        href: `#/club/${ev.club.id}/upcoming`,
+        image: ev.cover_url,
+        source: ev.club.name,
+        title: ev.title,
+        when: `${formatEventDay(ev.event_date)}${ev.start_time ? ` · ${formatTimeRange(ev.start_time, ev.end_time)}` : ""}`,
+        school: false,
+      };
+    }),
+    ...(school || []).map(a => {
+      const at = new Date(a.event_date);
+      return {
+        at,
+        href: "#/announcements/events",
+        image: a.image_url,
+        source: "Shine Zuun Bileg",
+        title: a.title,
+        when: `${at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: "numeric" })} · ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`,
+        school: true,
+      };
+    }),
+  ].sort((a, b) => a.at - b.at).slice(0, 6);
+
+  if (items.length === 0) {
     el.innerHTML = `<p class="empty-state">No upcoming events right now.</p>`;
     return;
   }
-  el.innerHTML = events.map(ev => {
-    const d = parseDateOnly(ev.event_date);
-    return `
-      <a class="upcoming-card" href="#/club/${ev.club.id}/upcoming">
-        <span class="upcoming-poster">
-          ${ev.cover_url
-            ? `<img src="${escapeHtml(ev.cover_url)}" alt="" loading="lazy">`
-            : `<span class="upcoming-date-block"><strong>${d.getDate()}</strong>${d.toLocaleDateString("en-GB", { month: "short" })}</span>`}
-        </span>
-        <span class="upcoming-info">
-          <span class="upcoming-club">${escapeHtml(ev.club.name)}</span>
-          <span class="upcoming-title">${escapeHtml(ev.title)}</span>
-          <span class="upcoming-meta">${icon("calendar")}${escapeHtml(formatEventDay(ev.event_date))}${ev.start_time ? ` · ${escapeHtml(formatTimeRange(ev.start_time, ev.end_time))}` : ""}</span>
-        </span>
-      </a>`;
-  }).join("");
+  el.innerHTML = items.map(it => `
+    <a class="upcoming-card${it.school ? " is-school" : ""}" href="${it.href}">
+      <span class="upcoming-poster">
+        ${it.image
+          ? `<img src="${escapeHtml(it.image)}" alt="" loading="lazy">`
+          : `<span class="upcoming-date-block"><strong>${it.at.getDate()}</strong>${it.at.toLocaleDateString("en-GB", { month: "short" })}</span>`}
+      </span>
+      <span class="upcoming-info">
+        <span class="upcoming-club">${it.school ? `<img class="upcoming-crest" src="crest.png" alt="">` : ""}${escapeHtml(it.source)}</span>
+        <span class="upcoming-title">${escapeHtml(it.title)}</span>
+        <span class="upcoming-meta">${icon("calendar")}${escapeHtml(it.when)}</span>
+      </span>
+    </a>`).join("");
 }
 
 // ---------- school announcements (home, compact) ----------
@@ -913,8 +951,9 @@ async function loadSchoolAnnouncements() {
     return;
   }
 
-  const now = new Date();
-  const upcoming = announcements.filter(a => !a.event_date || new Date(a.event_date) >= now).slice(0, 6);
+  // dated school announcements are events and show in the Upcoming events box
+  // above; this section keeps the general (undated) school news
+  const upcoming = announcements.filter(a => !a.event_date).slice(0, 6);
 
   $("announcements-section").hidden = upcoming.length === 0;
   const list = $("announcements-list");

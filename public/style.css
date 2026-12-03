@@ -4677,3 +4677,17 @@ body.lightbox-open {
   align-self: center;
   margin-top: 6px;
 }
+
+/* school (admin) events in the homepage Upcoming events box */
+.upcoming-card.is-school .upcoming-poster {
+  background: linear-gradient(140deg, #213161, #2c4a8a);
+}
+
+.upcoming-crest {
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  vertical-align: -2px;
+  border-radius: 3px;
+  background: #fff;
+}
