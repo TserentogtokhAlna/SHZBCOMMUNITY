@@ -424,16 +424,24 @@ async function afterAuthSuccess({ fromLogin = false } = {}) {
 
 // Founding admins — the students who built SHZB Community — keep the big
 // red "Website Admin" badge. Admins chosen later get a smaller red chip.
-// Add each founder's profile id here (open their profile: the address ends
-// with #/student/<id>). While this list is empty, every admin is shown as a
-// founder.
-const FOUNDING_ADMIN_IDS = [
+// Matched by full name (case-insensitive, first/last in either order).
+const FOUNDING_ADMIN_NAMES = [
+  "Enkh-Ujin Munkhdul",
+  "Tserentogtokh Ariunbold",
 ];
+
+function nameKey(name) {
+  return name.toLowerCase().split(/\s+/).filter(Boolean).sort().join(" ");
+}
+const FOUNDING_ADMIN_KEYS = new Set(FOUNDING_ADMIN_NAMES.map(nameKey));
+
+function isFoundingAdmin(profile) {
+  return FOUNDING_ADMIN_KEYS.has(nameKey(`${profile.first_name || ""} ${profile.last_name || ""}`));
+}
 
 function adminBadgeHtml(profile, large = false) {
   if (profile.role !== "admin") return "";
-  const founder = FOUNDING_ADMIN_IDS.length === 0 || FOUNDING_ADMIN_IDS.includes(profile.id);
-  return founder
+  return isFoundingAdmin(profile)
     ? `<span class="admin-chip${large ? " is-large" : ""}" title="Founding administrator of SHZB Community">${icon("shield")}Website Admin</span>`
     : `<span class="mini-chip is-admin${large ? " is-large" : ""}" title="Administrator of SHZB Community">${icon("shield")}Admin</span>`;
 }
