@@ -4673,6 +4673,29 @@ body.lightbox-open {
   height: 15px;
 }
 
+/* admins chosen after the founders: a red version of the club leader chip */
+.mini-chip.is-admin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--danger);
+  border-color: rgba(237, 26, 59, 0.4);
+  background: rgba(237, 26, 59, 0.06);
+  opacity: 0.9;
+}
+
+.mini-chip.is-admin .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.mini-chip.is-admin.is-large {
+  margin-left: 10px;
+  font-size: 12px;
+  padding: 3px 10px;
+  vertical-align: middle;
+}
+
 .lb-toggle {
   align-self: center;
   margin-top: 6px;

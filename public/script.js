@@ -422,6 +422,22 @@ async function afterAuthSuccess({ fromLogin = false } = {}) {
   enterApp();
 }
 
+// Founding admins — the students who built SHZB Community — keep the big
+// red "Website Admin" badge. Admins chosen later get a smaller red chip.
+// Add each founder's profile id here (open their profile: the address ends
+// with #/student/<id>). While this list is empty, every admin is shown as a
+// founder.
+const FOUNDING_ADMIN_IDS = [
+];
+
+function adminBadgeHtml(profile, large = false) {
+  if (profile.role !== "admin") return "";
+  const founder = FOUNDING_ADMIN_IDS.length === 0 || FOUNDING_ADMIN_IDS.includes(profile.id);
+  return founder
+    ? `<span class="admin-chip${large ? " is-large" : ""}" title="Founding administrator of SHZB Community">${icon("shield")}Website Admin</span>`
+    : `<span class="mini-chip is-admin${large ? " is-large" : ""}" title="Administrator of SHZB Community">${icon("shield")}Admin</span>`;
+}
+
 function isLeaderOf(clubId) {
   return !!currentUser && currentUser.leaderships.some(l => l.club_id === clubId);
 }
@@ -1566,7 +1582,7 @@ function applyStudentSearch() {
       <span class="person-info">
         <span class="person-name">${escapeHtml(fullName(p))}</span>
         <span class="person-meta">${icon(isTeacher ? "book" : "gradCap")}${escapeHtml(profileSubtitle(p))}</span>
-        ${p.role === "admin" || (!isTeacher && clubs.length) ? `<span class="person-clubs">${p.role === "admin" ? `<span class="admin-chip" title="Administrator of SHZB Community">${icon("shield")}Website Admin</span>` : ""}${!isTeacher ? clubChipsHtml(p.id, clubs) : ""}</span>` : ""}
+        ${p.role === "admin" || (!isTeacher && clubs.length) ? `<span class="person-clubs">${adminBadgeHtml(p)}${!isTeacher ? clubChipsHtml(p.id, clubs) : ""}</span>` : ""}
       </span>
       <span class="person-chevron">${icon("chevronRight")}</span>
     `;
@@ -1617,7 +1633,7 @@ async function showStudentProfile(userId, isOwn) {
   $("student-profile-avatar").textContent = initials(profile);
   $("student-profile-name").textContent = fullName(profile);
   $("student-profile-meta").innerHTML = escapeHtml(profileSubtitle(profile)) +
-    (profile.role === "admin" ? ` <span class="admin-chip is-large" title="Administrator of SHZB Community">${icon("shield")}Website Admin</span>` : "");
+    (profile.role === "admin" ? ` ${adminBadgeHtml(profile, true)}` : "");
   $("student-profile-bio").textContent = profile.bio || "No bio yet.";
   $("student-profile-bio").classList.toggle("is-empty", !profile.bio);
   $("student-profile-edit-btn").hidden = !isOwn;
