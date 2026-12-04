@@ -2606,8 +2606,10 @@ function showNextCelebration() {
     return;
   }
   celebrationCurrent = card;
-  // shown once: mark as seen as soon as it appears
-  supabaseClient.rpc("mark_celebrations_seen", { p_ids: card.ids });
+  // shown once: mark as seen as soon as it appears. (Supabase queries only
+  // run when awaited or .then()'d — without this the request is never sent.)
+  supabaseClient.rpc("mark_celebrations_seen", { p_ids: card.ids })
+    .then(({ error }) => { if (error) console.error("Couldn't mark celebration as seen:", error); });
 
   overlay.dataset.kind = card.kind;
   $("celebrate-art").innerHTML = CELEBRATE_ART[card.art];
