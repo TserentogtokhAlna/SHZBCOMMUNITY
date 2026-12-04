@@ -5134,3 +5134,8 @@ a.lb-winner-row:hover strong {
   overflow-y: auto;
   padding-right: 4px;
 }
+
+/* stacked (phones / narrow screens): only the 4 newest posts; "See all" has the rest */
+.home-new-posts:not(.is-locked) #home-new-posts > .upcoming-card:nth-child(n+5) {
+  display: none;
+}
