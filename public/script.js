@@ -666,8 +666,7 @@ const recruitmentFilter = $("recruitment-filter");
 async function renderHome() {
   renderClubs();
   renderLeaderboard();
-  renderHomeUpcoming();
-  loadSchoolAnnouncements();
+  renderHomeNewPosts();
   renderEventVote();
 }
 
@@ -698,72 +697,56 @@ async function renderEventVote() {
   drawEventVote();
 }
 
-function winnersHtml(r) {
+// A small strip above the leaderboard: last month's Best Club and Best Event.
+function winnersLineHtml(r, voteState) {
   if (!r || (!r.clubs.length && !r.events.length)) return "";
-  const clubs = r.clubs.map(c => `
-    <a class="ev-winner" href="#/club/${c.club_id}">
-      <span class="ev-winner-icon lb-logo" data-category="${escapeHtml(c.category)}">${clubLogoHtml(c)}</span>
-      <span class="ev-winner-text">
-        <span class="ev-winner-label">Most Active Club</span>
-        <strong>${escapeHtml(c.name)}</strong>
-        <span>${plural(c.score, "point")}</span>
-      </span>
-    </a>`).join("");
-  const events = r.events.map(e => `
-    <a class="ev-winner" href="#/club/${e.club_id}/history">
-      <span class="ev-winner-icon ev-winner-star" aria-hidden="true">★</span>
-      <span class="ev-winner-text">
-        <span class="ev-winner-label">Best Event</span>
-        <strong>${escapeHtml(e.title)}</strong>
-        <span>${escapeHtml(e.club_name)} · ${plural(e.votes, "vote")}</span>
-      </span>
-    </a>`).join("");
-  return `
-    <p class="ev-winners-heading">${escapeHtml(monthName(r.month, true))} winners</p>
-    <div class="ev-winners">${clubs}${events}</div>`;
+  const clubs = r.clubs.length
+    ? r.clubs.map(c => `<a class="lb-winner-row" href="#/club/${c.club_id}">🏆 Best club of the month: <strong>${escapeHtml(c.name)}</strong> <span class="lb-winners-by">${plural(c.score, "point")}</span></a>`).join("")
+    : `<span class="lb-winner-row">🏆 Best club of the month: no points scored</span>`;
+  const events = r.events.length
+    ? r.events.map(e => `<a class="lb-winner-row" href="#/club/${e.club_id}/history">★ Best event of the month: <strong>${escapeHtml(e.title)}</strong> <span class="lb-winners-by">by ${escapeHtml(e.club_name)}</span></a>`).join("")
+    : `<span class="lb-winner-row">★ Best event of the month: no votes${voteState ? ` <span class="lb-winners-by">· next vote opens ${escapeHtml(shortDay(voteState.opens_on))}</span>` : ""}</span>`;
+  return `<span class="lb-winners-label">${escapeHtml(monthName(r.month, true))} winners</span>${clubs}${events}`;
 }
 
 function drawEventVote() {
   const s = eventVoteState;
   const section = $("event-vote-section");
   const body = $("event-vote-body");
-  section.hidden = false;
-  section.classList.toggle("is-open", s.is_open);
+  // last month's winners: one small line above the leaderboard
+  const winners = $("lb-winners");
+  winners.innerHTML = winnersLineHtml(monthlyResults, s);
+  winners.hidden = !winners.innerHTML;
 
-  if (s.is_open) {
-    $("event-vote-title").textContent = `Vote: best event of ${monthName(s.month)}`;
-    $("event-vote-deadline").textContent = `Voting closes ${shortDay(s.closes_on)}`;
-    const intro = `<p class="event-vote-intro">Which club event was the best this month? Pick one — you can change your vote until voting closes. The winner is announced on the 1st.</p>`;
-    if (!s.candidates.length) {
-      body.innerHTML = intro + `<p class="empty-state">No club events have taken place this month yet. Check back after the next event!</p>`;
-      return;
-    }
-    body.innerHTML = intro + `<div class="ev-grid">` + s.candidates.map(c => {
-      const mine = s.my_vote === c.post_id;
-      return `
-        <div class="ev-card${mine ? " is-voted" : ""}">
-          <div class="ev-cover">${c.cover_url
-            ? `<img src="${escapeHtml(c.cover_url)}" alt="" loading="lazy">`
-            : `<span class="lb-logo" data-category="${escapeHtml(c.club_category)}">${clubLogoHtml({ logo_url: c.club_logo_url, category: c.club_category })}</span>`}</div>
-          <div class="ev-info">
-            <strong class="ev-title">${escapeHtml(c.title)}</strong>
-            <a class="ev-club" href="#/club/${c.club_id}/history">${escapeHtml(c.club_name)}</a>
-            <span class="ev-date">${escapeHtml(formatEventDay(c.event_date))}</span>
-          </div>
-          <button type="button" class="btn ${mine ? "btn-primary" : "btn-secondary"} btn-sm ev-vote-btn" data-vote="${c.post_id}" ${mine ? "disabled" : ""}>
-            ${mine ? "✓ Your vote" : "Vote"}
-          </button>
-        </div>`;
-    }).join("") + `</div>`;
-    body.querySelectorAll("[data-vote]").forEach(btn => btn.addEventListener("click", () => castEventVote(btn)));
+  // the voting box only appears during voting week
+  section.hidden = !s.is_open;
+  if (!s.is_open) return;
+
+  $("event-vote-title").textContent = `Vote: best event of ${monthName(s.month)}`;
+  $("event-vote-deadline").textContent = `Voting closes ${shortDay(s.closes_on)}`;
+  const intro = `<p class="event-vote-intro">Which club event was the best this month? Pick one — you can change your vote until voting closes. The winner is announced on the 1st.</p>`;
+  if (!s.candidates.length) {
+    body.innerHTML = intro + `<p class="empty-state">No club events have taken place this month yet. Check back after the next event!</p>`;
     return;
   }
-
-  // voting closed: show last month's winners and when the next vote opens
-  $("event-vote-title").textContent = "Best event of the month";
-  $("event-vote-deadline").textContent = "";
-  body.innerHTML = winnersHtml(monthlyResults) +
-    `<p class="event-vote-next">Voting for the best event of ${escapeHtml(monthName(s.month))} opens on ${escapeHtml(shortDay(s.opens_on))}. Everyone gets one vote!</p>`;
+  body.innerHTML = intro + `<div class="ev-grid">` + s.candidates.map(c => {
+    const mine = s.my_vote === c.post_id;
+    return `
+      <div class="ev-card${mine ? " is-voted" : ""}">
+        <div class="ev-cover">${c.cover_url
+          ? `<img src="${escapeHtml(c.cover_url)}" alt="" loading="lazy">`
+          : `<span class="lb-logo" data-category="${escapeHtml(c.club_category)}">${clubLogoHtml({ logo_url: c.club_logo_url, category: c.club_category })}</span>`}</div>
+        <div class="ev-info">
+          <strong class="ev-title">${escapeHtml(c.title)}</strong>
+          <a class="ev-club" href="#/club/${c.club_id}/history">${escapeHtml(c.club_name)}</a>
+          <span class="ev-date">${escapeHtml(formatEventDay(c.event_date))}</span>
+        </div>
+        <button type="button" class="btn ${mine ? "btn-primary" : "btn-secondary"} btn-sm ev-vote-btn" data-vote="${c.post_id}" ${mine ? "disabled" : ""}>
+          ${mine ? "✓ Your vote" : "Vote"}
+        </button>
+      </div>`;
+  }).join("") + `</div>`;
+  body.querySelectorAll("[data-vote]").forEach(btn => btn.addEventListener("click", () => castEventVote(btn)));
 }
 
 async function castEventVote(btn) {
@@ -971,66 +954,68 @@ function drawLeaderboard() {
 
 const POST_SELECT = "*, club:clubs(id, name, category, logo_url, status), photos:club_post_photos(url, position)";
 
-// Club events and dated school announcements (posted by admins), soonest first.
-async function renderHomeUpcoming() {
-  const el = $("home-upcoming");
-  el.innerHTML = loadingHtml("Loading events…");
+// "New posts" on the homepage: the newest posts of every kind — club
+// announcements, events, event results and school (admin) announcements.
+const NEW_POST_LABELS = {
+  announcement: "Club announcement",
+  event: "Event",
+  event_result: "Event results",
+};
+
+async function renderHomeNewPosts() {
+  const el = $("home-new-posts");
+  el.innerHTML = loadingHtml("Loading posts…");
   const [{ data, error }, { data: school, error: schoolErr }] = await Promise.all([
     supabaseClient
       .from("club_posts")
       .select(POST_SELECT)
-      .eq("kind", "event")
       .eq("status", "approved")
-      .gte("event_date", todayDateStr())
-      .order("event_date", { ascending: true })
-      .order("start_time", { ascending: true, nullsFirst: true })
-      .limit(6),
+      .order("published_at", { ascending: false })
+      .limit(12),
     supabaseClient
       .from("announcements")
       .select("*")
-      .not("event_date", "is", null)
-      .gte("event_date", new Date().toISOString())
-      .order("event_date", { ascending: true })
+      .order("created_at", { ascending: false })
       .limit(6),
   ]);
   if (error && schoolErr) {
-    el.innerHTML = errorStateHtml("Couldn't load events.");
+    el.innerHTML = errorStateHtml("Couldn't load posts.");
     return;
   }
 
+  const today = todayDateStr();
   const items = [
-    ...(data || []).filter(p => p.club && p.club.status === "approved").map(ev => {
-      const at = parseDateOnly(ev.event_date);
-      if (ev.start_time) {
-        const [h, m] = ev.start_time.split(":").map(Number);
-        at.setHours(h, m);
-      }
+    ...(data || []).filter(p => p.club && p.club.status === "approved").map(p => {
+      const tab = p.kind === "announcement" ? "announcements"
+        : p.kind === "event" && p.event_date >= today ? "upcoming" : "history";
+      const photo = (p.photos || []).slice().sort((x, y) => x.position - y.position)[0];
       return {
-        at,
-        href: `#/club/${ev.club.id}/upcoming`,
-        image: ev.cover_url,
-        source: ev.club.name,
-        title: ev.title,
-        when: `${formatEventDay(ev.event_date)}${ev.start_time ? ` · ${formatTimeRange(ev.start_time, ev.end_time)}` : ""}`,
+        at: new Date(p.published_at || p.created_at),
+        href: `#/club/${p.club.id}/${tab}`,
+        image: p.cover_url || (photo && photo.url),
+        source: p.club.name,
+        title: p.title,
+        label: p.kind === "event" && p.event_date
+          ? `${p.event_date < today ? "Past event" : "Event"} · ${formatEventDay(p.event_date)}`
+          : NEW_POST_LABELS[p.kind] || "Post",
         school: false,
       };
     }),
-    ...(school || []).map(a => {
-      const at = new Date(a.event_date);
-      return {
-        at,
-        href: "#/announcements/events",
-        image: a.image_url,
-        source: "Shine Zuun Bileg",
-        title: a.title,
-        when: `${at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: "numeric" })} · ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`,
-        school: true,
-      };
-    }),
-  ].sort((a, b) => a.at - b.at).slice(0, 6);
+    ...(school || []).map(a => ({
+      at: new Date(a.created_at),
+      href: "#/announcements",
+      image: a.image_url,
+      source: "Shine Zuun Bileg",
+      title: a.title,
+      label: a.event_date
+        ? `School event · ${new Date(a.event_date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}`
+        : "School news",
+      school: true,
+    })),
+  ].sort((a, b) => b.at - a.at).slice(0, 6);
 
   if (items.length === 0) {
-    el.innerHTML = `<p class="empty-state">No upcoming events right now.</p>`;
+    el.innerHTML = `<p class="empty-state">No posts yet.</p>`;
     return;
   }
   el.innerHTML = items.map(it => `
@@ -1041,38 +1026,11 @@ async function renderHomeUpcoming() {
           : `<span class="upcoming-date-block"><strong>${it.at.getDate()}</strong>${it.at.toLocaleDateString("en-GB", { month: "short" })}</span>`}
       </span>
       <span class="upcoming-info">
-        <span class="upcoming-club">${it.school ? `<img class="upcoming-crest" src="crest.png" alt="">` : ""}${escapeHtml(it.source)}</span>
+        <span class="upcoming-club">${it.school ? `<img class="upcoming-crest" src="crest.png" alt="">` : ""}${escapeHtml(it.source)}<span class="new-post-time"> · ${escapeHtml(timeAgo(it.at.toISOString()))}</span></span>
         <span class="upcoming-title">${escapeHtml(it.title)}</span>
-        <span class="upcoming-meta">${icon("calendar")}${escapeHtml(it.when)}</span>
+        <span class="upcoming-meta">${escapeHtml(it.label)}</span>
       </span>
     </a>`).join("");
-}
-
-// ---------- school announcements (home, compact) ----------
-
-async function loadSchoolAnnouncements() {
-  const { data: announcements, error } = await supabaseClient
-    .from("announcements")
-    .select("*")
-    .order("event_date", { ascending: true, nullsFirst: false })
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    console.error(error);
-    return;
-  }
-
-  // "Updates from SHZB" at the top of the homepage: the newest admin posts
-  // without a date (dated ones are events and appear in Upcoming events)
-  const upcoming = announcements
-    .filter(a => !a.event_date)
-    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-    .slice(0, 3);
-
-  $("announcements-section").hidden = upcoming.length === 0;
-  const list = $("announcements-list");
-  list.innerHTML = "";
-  upcoming.forEach(a => list.appendChild(renderSchoolAnnouncementCard(a, false, true)));
 }
 
 function renderSchoolAnnouncementCard(a, isPast, compact = false) {

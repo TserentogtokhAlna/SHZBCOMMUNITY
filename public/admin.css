@@ -680,3 +680,10 @@
   margin-bottom: 6px;
   color: var(--gold);
 }
+
+.announcement-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}

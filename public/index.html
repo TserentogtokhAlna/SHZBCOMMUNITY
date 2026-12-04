@@ -275,17 +275,6 @@
         </div>
       </div>
 
-      <section id="announcements-section" class="home-updates" aria-labelledby="updates-heading" hidden>
-        <div class="home-section-head">
-          <h3 class="section-subheading" id="updates-heading">
-            <img class="updates-crest" src="crest.png" alt="">
-            Updates from SHZB
-          </h3>
-          <a class="see-all-link" href="#/announcements/school">See all</a>
-        </div>
-        <div id="announcements-list" class="announcements-list compact"></div>
-      </section>
-
       <!-- Best Event of the Month: voting in the last week, winners afterwards -->
       <section id="event-vote-section" class="home-section event-vote" aria-labelledby="event-vote-heading" hidden>
         <div class="home-section-head">
@@ -312,19 +301,20 @@
               <button class="segmented-btn active" data-period="all" role="tab">All time</button>
             </div>
           </div>
+          <p class="lb-winners" id="lb-winners" hidden></p>
           <div id="leaderboard" class="leaderboard"></div>
           <p class="leaderboard-note">Ranked by approved activity: each published post, including upcoming event announcements and results (1 pt), and each event that has taken place (3 pts).</p>
         </section>
 
-        <section class="home-section" aria-labelledby="upcoming-heading">
+        <section class="home-section" aria-labelledby="new-posts-heading">
           <div class="home-section-head">
-            <h3 class="section-subheading" id="upcoming-heading">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
-              Upcoming events
+            <h3 class="section-subheading" id="new-posts-heading">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H8l-4 3.5z"/><path d="M8 9.5h8M8 12.5h5"/></svg>
+              New posts
             </h3>
-            <a class="see-all-link" href="#/announcements/events">See all</a>
+            <a class="see-all-link" href="#/announcements">See all</a>
           </div>
-          <div id="home-upcoming" class="upcoming-list"></div>
+          <div id="home-new-posts" class="upcoming-list"></div>
         </section>
       </div>
 

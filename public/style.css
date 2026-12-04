@@ -5069,3 +5069,51 @@ body.lightbox-open {
   text-transform: uppercase;
   color: var(--gold);
 }
+
+/* last month's winners: small strip above the leaderboard */
+.lb-winners {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: -4px 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  background: var(--gold-bg);
+}
+
+.lb-winners[hidden] {
+  display: none;
+}
+
+.lb-winner-row {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.lb-winner-row:hover strong {
+  text-decoration: underline;
+}
+
+.lb-winners strong {
+  color: var(--text-heading);
+}
+
+.lb-winners-by {
+  opacity: 0.8;
+}
+
+.lb-winners-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.new-post-time {
+  font-weight: 400;
+  opacity: 0.75;
+}

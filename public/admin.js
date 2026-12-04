@@ -1176,14 +1176,7 @@ async function loadMonthlyResults() {
     </div>
     <button class="btn btn-accent" id="monthly-results-announce">Write announcement</button>`;
   card.hidden = false;
-  $("monthly-results-announce").addEventListener("click", () => {
-    $("announcement-error").textContent = "";
-    $("form-announcement").reset();
-    announcementImagePicker.setUrl(null);
-    $("announcement-title").value = monthlyResultsDraft.title;
-    $("announcement-description").value = monthlyResultsDraft.description;
-    openModal("announcement-modal-overlay");
-  });
+  $("monthly-results-announce").addEventListener("click", () => openAnnouncementModal(null, monthlyResultsDraft));
 }
 
 function renderAnnouncementsTable() {
@@ -1202,8 +1195,9 @@ function renderAnnouncementsTable() {
       <td><strong>${escapeHtml(a.title)}</strong><br><span class="row-subtext">${escapeHtml((a.description || "").slice(0, 80))}</span></td>
       <td>${a.event_date ? formatDateTime(a.event_date) : "—"}</td>
       <td>${formatDate(a.created_at)}</td>
-      <td><button class="btn-danger">Delete</button></td>`;
-    tr.querySelector("button").addEventListener("click", async e => {
+      <td><span class="announcement-row-actions"><button class="btn btn-secondary btn-sm" data-edit>Edit</button><button class="btn-danger" data-delete>Delete</button></span></td>`;
+    tr.querySelector("[data-edit]").addEventListener("click", () => openAnnouncementModal(a));
+    tr.querySelector("[data-delete]").addEventListener("click", async e => {
       const ok = await confirmDialog(`Delete the announcement "${a.title}"?`, { title: "Delete announcement", confirmText: "Delete", danger: true });
       if (!ok) return;
       await withBusy(e.currentTarget, "…", async () => {
@@ -1219,12 +1213,31 @@ function renderAnnouncementsTable() {
 
 $("announcements-search").addEventListener("input", renderAnnouncementsTable);
 
-$("new-announcement-btn").addEventListener("click", () => {
+// null = new announcement; otherwise the id of the one being edited
+let editingAnnouncementId = null;
+
+// ISO timestamp -> "YYYY-MM-DDTHH:MM" in local time, for <input type=datetime-local>
+function toLocalDateTimeInput(iso) {
+  const d = new Date(iso);
+  const pad = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function openAnnouncementModal(a = null, draft = null) {
+  editingAnnouncementId = a ? a.id : null;
   $("announcement-error").textContent = "";
   $("form-announcement").reset();
-  announcementImagePicker.setUrl(null);
+  $("announcement-modal-heading").textContent = a ? "Edit announcement" : "New announcement";
+  $("announcement-submit-btn").textContent = a ? "Save changes" : "Post announcement";
+  const src = a || draft || {};
+  $("announcement-title").value = src.title || "";
+  $("announcement-description").value = src.description || "";
+  $("announcement-date").value = src.event_date ? toLocalDateTimeInput(src.event_date) : "";
+  announcementImagePicker.setUrl(src.image_url || null);
   openModal("announcement-modal-overlay");
-});
+}
+
+$("new-announcement-btn").addEventListener("click", () => openAnnouncementModal());
 $("announcement-modal-close-btn").addEventListener("click", () => closeModalById("announcement-modal-overlay"));
 $("announcement-modal-cancel-btn").addEventListener("click", () => closeModalById("announcement-modal-overlay"));
 
@@ -1237,19 +1250,22 @@ $("form-announcement").addEventListener("submit", async (e) => {
   const description = $("announcement-description").value.trim();
   if (!title) { errorEl.textContent = "Title is required."; return; }
 
-  await withBusy($("announcement-submit-btn"), "Posting…", async () => {
+  const editingId = editingAnnouncementId;
+  await withBusy($("announcement-submit-btn"), editingId ? "Saving…" : "Posting…", async () => {
     let imageUrl;
     try { imageUrl = await announcementImagePicker.getUrl(); } catch (err) { errorEl.textContent = friendlyError(err); return; }
-    const { error } = await supabaseClient.from("announcements").insert({
+    const fields = {
       title,
       description,
       event_date: dateValue ? new Date(dateValue).toISOString() : null,
       image_url: imageUrl,
-      created_by: currentAdmin.id,
-    });
+    };
+    const { error } = editingId
+      ? await supabaseClient.from("announcements").update(fields).eq("id", editingId)
+      : await supabaseClient.from("announcements").insert({ ...fields, created_by: currentAdmin.id });
     if (error) { errorEl.textContent = friendlyError(error); return; }
     closeModalById("announcement-modal-overlay");
-    showToast("Announcement posted.", "success");
+    showToast(editingId ? "Announcement updated." : "Announcement posted.", "success");
     loadAnnouncements();
   });
 });
