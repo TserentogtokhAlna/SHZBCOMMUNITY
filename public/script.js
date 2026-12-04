@@ -464,6 +464,7 @@ function enterApp() {
     history.replaceState(null, "", window.location.pathname + "#/home");
   }
   route();
+  checkCelebrations();
 }
 
 async function logout() {
@@ -667,6 +668,116 @@ async function renderHome() {
   renderLeaderboard();
   renderHomeUpcoming();
   loadSchoolAnnouncements();
+  renderEventVote();
+}
+
+// ---------- Best Event of the Month (vote) + last month's winners ----------
+
+let eventVoteState = null;
+let monthlyResults = null;
+
+function monthName(dateStr, withYear = false) {
+  return parseDateOnly(dateStr).toLocaleDateString("en", withYear ? { month: "long", year: "numeric" } : { month: "long" });
+}
+
+function shortDay(dateStr) {
+  return parseDateOnly(dateStr).toLocaleDateString("en", { month: "long", day: "numeric" });
+}
+
+async function renderEventVote() {
+  const [state, results] = await Promise.all([
+    supabaseClient.rpc("get_event_vote_state"),
+    supabaseClient.rpc("get_monthly_results"),
+  ]);
+  if (state.error || !state.data) {
+    $("event-vote-section").hidden = true;  // migration 014 not run yet
+    return;
+  }
+  eventVoteState = state.data;
+  monthlyResults = results.error ? null : results.data;
+  drawEventVote();
+}
+
+function winnersHtml(r) {
+  if (!r || (!r.clubs.length && !r.events.length)) return "";
+  const clubs = r.clubs.map(c => `
+    <a class="ev-winner" href="#/club/${c.club_id}">
+      <span class="ev-winner-icon lb-logo" data-category="${escapeHtml(c.category)}">${clubLogoHtml(c)}</span>
+      <span class="ev-winner-text">
+        <span class="ev-winner-label">Most Active Club</span>
+        <strong>${escapeHtml(c.name)}</strong>
+        <span>${plural(c.score, "point")}</span>
+      </span>
+    </a>`).join("");
+  const events = r.events.map(e => `
+    <a class="ev-winner" href="#/club/${e.club_id}/history">
+      <span class="ev-winner-icon ev-winner-star" aria-hidden="true">★</span>
+      <span class="ev-winner-text">
+        <span class="ev-winner-label">Best Event</span>
+        <strong>${escapeHtml(e.title)}</strong>
+        <span>${escapeHtml(e.club_name)} · ${plural(e.votes, "vote")}</span>
+      </span>
+    </a>`).join("");
+  return `
+    <p class="ev-winners-heading">${escapeHtml(monthName(r.month, true))} winners</p>
+    <div class="ev-winners">${clubs}${events}</div>`;
+}
+
+function drawEventVote() {
+  const s = eventVoteState;
+  const section = $("event-vote-section");
+  const body = $("event-vote-body");
+  section.hidden = false;
+  section.classList.toggle("is-open", s.is_open);
+
+  if (s.is_open) {
+    $("event-vote-title").textContent = `Vote: best event of ${monthName(s.month)}`;
+    $("event-vote-deadline").textContent = `Voting closes ${shortDay(s.closes_on)}`;
+    const intro = `<p class="event-vote-intro">Which club event was the best this month? Pick one — you can change your vote until voting closes. The winner is announced on the 1st.</p>`;
+    if (!s.candidates.length) {
+      body.innerHTML = intro + `<p class="empty-state">No club events have taken place this month yet. Check back after the next event!</p>`;
+      return;
+    }
+    body.innerHTML = intro + `<div class="ev-grid">` + s.candidates.map(c => {
+      const mine = s.my_vote === c.post_id;
+      return `
+        <div class="ev-card${mine ? " is-voted" : ""}">
+          <div class="ev-cover">${c.cover_url
+            ? `<img src="${escapeHtml(c.cover_url)}" alt="" loading="lazy">`
+            : `<span class="lb-logo" data-category="${escapeHtml(c.club_category)}">${clubLogoHtml({ logo_url: c.club_logo_url, category: c.club_category })}</span>`}</div>
+          <div class="ev-info">
+            <strong class="ev-title">${escapeHtml(c.title)}</strong>
+            <a class="ev-club" href="#/club/${c.club_id}/history">${escapeHtml(c.club_name)}</a>
+            <span class="ev-date">${escapeHtml(formatEventDay(c.event_date))}</span>
+          </div>
+          <button type="button" class="btn ${mine ? "btn-primary" : "btn-secondary"} btn-sm ev-vote-btn" data-vote="${c.post_id}" ${mine ? "disabled" : ""}>
+            ${mine ? "✓ Your vote" : "Vote"}
+          </button>
+        </div>`;
+    }).join("") + `</div>`;
+    body.querySelectorAll("[data-vote]").forEach(btn => btn.addEventListener("click", () => castEventVote(btn)));
+    return;
+  }
+
+  // voting closed: show last month's winners and when the next vote opens
+  $("event-vote-title").textContent = "Best event of the month";
+  $("event-vote-deadline").textContent = "";
+  body.innerHTML = winnersHtml(monthlyResults) +
+    `<p class="event-vote-next">Voting for the best event of ${escapeHtml(monthName(s.month))} opens on ${escapeHtml(shortDay(s.opens_on))}. Everyone gets one vote!</p>`;
+}
+
+async function castEventVote(btn) {
+  const postId = btn.dataset.vote;
+  let ok = false;
+  await withBusy(btn, "…", async () => {
+    const { error } = await supabaseClient.rpc("cast_event_vote", { p_post: postId });
+    if (error) return showToast(friendlyError(error), "error");
+    const changed = !!eventVoteState.my_vote;
+    eventVoteState.my_vote = postId;
+    ok = true;
+    showToast(changed ? "Vote changed." : "Your vote is in — thanks for voting!", "success");
+  });
+  if (ok) drawEventVote();
 }
 
 // Approved-member counts for a set of clubs (membership rows are readable by
@@ -1279,8 +1390,9 @@ function filteredFeed() {
       return feedItems.filter(i => i.kind === "event" && i.isPast)
         .sort((a, b) => String(b.eventSort).localeCompare(String(a.eventSort)));
     default:
-      // past events are archived into each club's event history
-      items = feedItems.filter(i => !i.isPast);
+      // "All" shows every post on the site — school announcements, club
+      // announcements, upcoming and past events, and event results — newest first
+      items = feedItems.slice();
   }
   return items.sort((a, b) => new Date(b.sortDate) - new Date(a.sortDate));
 }
@@ -2300,6 +2412,297 @@ $("mark-all-read-btn").addEventListener("click", async (e) => {
     refreshUnreadCount();
     renderNotifications();
   });
+});
+
+// ============================================================
+// CELEBRATIONS (congratulations pop-ups)
+// ============================================================
+// Leaders: "Post approved, +N points for your club".
+// Leader / founder: "Your club is approved!". New member: "Welcome to <club>!".
+// Leaders & members: "Best Event of the Month" (school vote) and
+// "Most Active Club of the Month" — the server decides
+// last month's winner the first time anyone opens the site in a new month.
+
+const CELEBRATE_ART = {
+  trophy: `
+    <svg viewBox="0 0 120 120" class="celebrate-svg">
+      <circle cx="60" cy="60" r="56" class="cs-glow"/>
+      <path d="M38 26h44v22c0 14-10 26-22 26S38 62 38 48z" class="cs-gold"/>
+      <path d="M38 32H26v8c0 10 7 17 16 18" class="cs-handle"/>
+      <path d="M82 32h12v8c0 10-7 17-16 18" class="cs-handle"/>
+      <rect x="54" y="73" width="12" height="14" class="cs-gold-dark"/>
+      <rect x="42" y="86" width="36" height="10" rx="3" class="cs-gold"/>
+      <path d="M60 36l3.5 7 7.7 1.1-5.6 5.4 1.3 7.7L60 53.6l-6.9 3.6 1.3-7.7-5.6-5.4 7.7-1.1z" class="cs-star"/>
+    </svg>`,
+  medal: `
+    <svg viewBox="0 0 120 120" class="celebrate-svg">
+      <circle cx="60" cy="60" r="56" class="cs-glow"/>
+      <path d="M40 14h16l10 34H50z" class="cs-ribbon-a"/>
+      <path d="M80 14H64L54 48h16z" class="cs-ribbon-b"/>
+      <circle cx="60" cy="72" r="28" class="cs-gold"/>
+      <circle cx="60" cy="72" r="21" class="cs-gold-dark"/>
+      <path d="M60 58l4.4 8.9 9.8 1.4-7.1 6.9 1.7 9.8L60 80.4l-8.8 4.6 1.7-9.8-7.1-6.9 9.8-1.4z" class="cs-star"/>
+    </svg>`,
+  star: `
+    <svg viewBox="0 0 120 120" class="celebrate-svg">
+      <circle cx="60" cy="60" r="56" class="cs-glow"/>
+      <path d="M60 14l13.5 27.4 30.2 4.4-21.9 21.3 5.2 30.1L60 83l-27 14.2 5.2-30.1-21.9-21.3 30.2-4.4z" class="cs-gold"/>
+      <path d="M60 30l8.8 17.8 19.6 2.9-14.2 13.8 3.4 19.6L60 74.8l-17.6 9.3 3.4-19.6-14.2-13.8 19.6-2.9z" class="cs-gold-dark"/>
+      <circle cx="60" cy="60" r="9" class="cs-star"/>
+    </svg>`,
+  rocket: `
+    <svg viewBox="0 0 120 120" class="celebrate-svg">
+      <circle cx="60" cy="60" r="56" class="cs-glow"/>
+      <path d="M60 14c14 10 20 26 18 46l-8 14H50l-8-14c-2-20 4-36 18-46z" class="cs-white"/>
+      <circle cx="60" cy="44" r="8" class="cs-teal"/>
+      <path d="M42 60l-12 14 4 10 14-10z" class="cs-pink"/>
+      <path d="M78 60l12 14-4 10-14-10z" class="cs-pink"/>
+      <path d="M52 76h16l-3 12c-2 6-8 6-10 0z" class="cs-gold"/>
+      <path d="M56 88h8l-4 16z" class="cs-gold-dark"/>
+    </svg>`,
+  welcome: `
+    <svg viewBox="0 0 120 120" class="celebrate-svg">
+      <circle cx="60" cy="60" r="56" class="cs-glow"/>
+      <rect x="22" y="32" width="76" height="56" rx="8" class="cs-white"/>
+      <rect x="22" y="32" width="76" height="14" rx="8" class="cs-teal"/>
+      <rect x="22" y="40" width="76" height="6" class="cs-teal"/>
+      <circle cx="42" cy="66" r="10" class="cs-gold"/>
+      <rect x="58" y="58" width="30" height="5" rx="2.5" class="cs-line"/>
+      <rect x="58" y="69" width="22" height="5" rx="2.5" class="cs-line"/>
+      <circle cx="92" cy="86" r="13" class="cs-pink"/>
+      <path d="M86 86l4 4 8-8" class="cs-check"/>
+    </svg>`,
+};
+
+let celebrationQueue = [];
+let celebrationCurrent = null;
+let celebrationsChecking = false;
+let lastCelebrationCheck = 0;
+
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+function listTitles(titles) {
+  const q = titles.map(t => `“${t}”`);
+  if (q.length <= 1) return q.join("");
+  if (q.length === 2) return `${q[0]} and ${q[1]}`;
+  if (q.length === 3) return `${q[0]}, ${q[1]} and ${q[2]}`;
+  return `${q[0]}, ${q[1]} and ${q.length - 2} more`;
+}
+
+// Turn raw rows into pop-up cards: monthly awards first, then one card per
+// club for approved posts (several approvals are combined into one card).
+function buildCelebrationCards(rows) {
+  const cards = [];
+  rows.filter(r => r.kind === "club_of_month").forEach(r => {
+    const month = r.data?.month ? new Date(r.data.month + "T00:00:00") : null;
+    cards.push({
+      ids: [r.id],
+      kind: "club_of_month",
+      clubId: r.club_id,
+      art: "trophy",
+      eyebrow: month ? `${month.toLocaleString("en", { month: "long", year: "numeric" })} · Leaderboard winner` : "Leaderboard winner",
+      title: r.title,
+      points: `${r.points} points`,
+      body: r.body,
+      secondary: "View club",
+      link: `#/club/${r.club_id}`,
+    });
+  });
+
+  rows.filter(r => r.kind === "event_of_month").forEach(r => {
+    const month = r.data?.month ? new Date(r.data.month + "T00:00:00") : null;
+    cards.push({
+      ids: [r.id],
+      kind: "event_of_month",
+      clubId: r.club_id,
+      art: "star",
+      eyebrow: month ? `${month.toLocaleString("en", { month: "long", year: "numeric" })} · Voted by the school` : "Voted by the school",
+      title: r.title,
+      points: plural(r.points, "vote"),
+      body: r.body,
+      secondary: "View club",
+      link: `#/club/${r.club_id}/history`,
+    });
+  });
+
+  rows.filter(r => r.kind === "club_approved").forEach(r => {
+    const isLeader = r.data?.role === "leader";
+    cards.push({
+      ids: [r.id],
+      kind: "club_approved",
+      clubId: r.club_id,
+      art: "rocket",
+      eyebrow: r.data?.club_name || "New club",
+      title: r.title,
+      points: isLeader ? "You're the leader" : "Official club",
+      body: r.body,
+      secondary: isLeader ? "Open Leader Dashboard" : "View club",
+      link: isLeader ? `#/lead/${r.club_id}` : `#/club/${r.club_id}`,
+    });
+  });
+
+  rows.filter(r => r.kind === "member_joined").forEach(r => {
+    cards.push({
+      ids: [r.id],
+      kind: "member_joined",
+      clubId: r.club_id,
+      art: "welcome",
+      eyebrow: "Application accepted",
+      title: r.title,
+      points: "New member",
+      body: r.body,
+      secondary: "View club",
+      link: `#/club/${r.club_id}`,
+    });
+  });
+
+  const byClub = new Map();
+  rows.filter(r => r.kind === "post_points").forEach(r => {
+    if (!byClub.has(r.club_id)) byClub.set(r.club_id, []);
+    byClub.get(r.club_id).push(r);
+  });
+  byClub.forEach((list, clubId) => {
+    const pts = list.reduce((s, r) => s + (r.points || 0), 0);
+    const clubName = list[0].data?.club_name || "your club";
+    const bonus = list.reduce((s, r) => s + (r.data?.bonus_points || 0), 0);
+    cards.push({
+      ids: list.map(r => r.id),
+      kind: "post_points",
+      clubId,
+      art: "medal",
+      eyebrow: clubName,
+      title: list.length === 1 ? "Post approved — great job!" : `${list.length} posts approved — great job!`,
+      points: `+${plural(pts, "point")}`,
+      body: list.length === 1
+        ? list[0].body
+        : `${listTitles(list.map(r => r.data?.post_title || "Untitled"))} are now live. That's +${plural(pts, "point")} for ${clubName}!` +
+          (bonus ? ` Another +${bonus} points arrive once your events take place.` : ""),
+      secondary: "See leaderboard",
+    });
+  });
+  return cards;
+}
+
+async function checkCelebrations() {
+  if (!currentUser || celebrationsChecking || celebrationCurrent) return;
+  celebrationsChecking = true;
+  lastCelebrationCheck = Date.now();
+  try {
+    const { data, error } = await supabaseClient.rpc("get_my_celebrations");
+    if (error || !data || !data.length) return;
+    celebrationQueue = buildCelebrationCards(data);
+    showNextCelebration();
+  } finally {
+    celebrationsChecking = false;
+  }
+}
+
+function showNextCelebration() {
+  const card = celebrationQueue.shift();
+  const overlay = $("celebrate-overlay");
+  if (!card) {
+    celebrationCurrent = null;
+    overlay.classList.remove("open");
+    $("celebrate-confetti").innerHTML = "";
+    return;
+  }
+  celebrationCurrent = card;
+  // shown once: mark as seen as soon as it appears
+  supabaseClient.rpc("mark_celebrations_seen", { p_ids: card.ids });
+
+  overlay.dataset.kind = card.kind;
+  $("celebrate-art").innerHTML = CELEBRATE_ART[card.art];
+  $("celebrate-eyebrow").textContent = card.eyebrow;
+  $("celebrate-title").textContent = card.title;
+  $("celebrate-points").textContent = card.points;
+  $("celebrate-body").textContent = card.body;
+  $("celebrate-secondary").textContent = card.secondary;
+  $("celebrate-primary").textContent = celebrationQueue.length ? "Next" : "Awesome!";
+  const counter = $("celebrate-counter");
+  counter.hidden = !celebrationQueue.length;
+  counter.textContent = `${celebrationQueue.length} more to celebrate`;
+
+  const extra = $("celebrate-extra");
+  extra.hidden = true;
+  if (card.kind === "post_points") showClubMonthStanding(card.clubId);
+
+  // restart the pop-in animation for each card
+  const el = overlay.querySelector(".celebrate-card");
+  el.classList.remove("pop");
+  void el.offsetWidth;
+  el.classList.add("pop");
+
+  overlay.classList.add("open");
+  launchConfetti(card.kind === "post_points" ? 80 : 140);
+  $("celebrate-primary").focus();
+}
+
+// "Your club now has X points this month · #N of M"
+async function showClubMonthStanding(clubId) {
+  const { data, error } = await supabaseClient.rpc("club_leaderboard", { p_period: "month" });
+  if (error || !data || celebrationCurrent?.clubId !== clubId) return;
+  const idx = data.findIndex(r => r.club_id === clubId);
+  if (idx < 0) return;
+  const r = data[idx];
+  const extra = $("celebrate-extra");
+  extra.textContent = idx === 0
+    ? `${plural(r.score, "point")} this month — your club is #1 on the leaderboard! Keep it up!`
+    : `${plural(r.score, "point")} this month — #${idx + 1} of ${data.length} clubs. ${data[0].score - r.score + 1} more to take first place!`;
+  extra.hidden = false;
+}
+
+function launchConfetti(count) {
+  const box = $("celebrate-confetti");
+  box.innerHTML = "";
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const colors = ["#f0c35a", "#03c1d9", "#ff6b8b", "#7c5cff", "#2fd38a", "#ffffff"];
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement("span");
+    p.className = "confetti-piece" + (i % 3 === 0 ? " is-round" : "");
+    p.style.left = Math.random() * 100 + "%";
+    p.style.background = colors[i % colors.length];
+    p.style.setProperty("--drift", (Math.random() * 160 - 80).toFixed(0) + "px");
+    p.style.setProperty("--spin", (Math.random() * 720 + 360).toFixed(0) + "deg");
+    p.style.animationDuration = (2.4 + Math.random() * 2).toFixed(2) + "s";
+    p.style.animationDelay = (Math.random() * 0.8).toFixed(2) + "s";
+    p.style.width = p.style.height = (6 + Math.random() * 6).toFixed(0) + "px";
+    frag.appendChild(p);
+  }
+  box.appendChild(frag);
+}
+
+function closeCelebrations() {
+  celebrationQueue = [];
+  showNextCelebration();
+}
+
+$("celebrate-primary").addEventListener("click", showNextCelebration);
+$("celebrate-close").addEventListener("click", closeCelebrations);
+$("celebrate-secondary").addEventListener("click", () => {
+  const card = celebrationCurrent;
+  closeCelebrations();
+  if (!card) return;
+  if (card.link) {
+    navigate(card.link);
+  } else {
+    navigate("#/home");
+    setTimeout(() => $("leaderboard")?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+  }
+});
+$("celebrate-overlay").addEventListener("click", e => {
+  if (e.target === e.currentTarget || e.target.id === "celebrate-confetti") closeCelebrations();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && celebrationCurrent) closeCelebrations();
+});
+// coming back to the tab later also checks (at most every 2 minutes)
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && currentUser && Date.now() - lastCelebrationCheck > 120000) {
+    checkCelebrations();
+  }
 });
 
 // ============================================================

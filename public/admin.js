@@ -1128,6 +1128,62 @@ async function loadAnnouncements() {
   if (error) { console.error(error); return; }
   announcementsCache = data;
   renderAnnouncementsTable();
+  loadMonthlyResults();
+}
+
+// ---------- last month's winners -> ready-made announcement ----------
+
+let monthlyResultsDraft = null;
+
+function countText(n, word) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+function joinNames(list) {
+  if (list.length <= 1) return list.join("");
+  return list.slice(0, -1).join(", ") + " and " + list[list.length - 1];
+}
+
+async function loadMonthlyResults() {
+  const card = $("monthly-results-card");
+  const { data, error } = await supabaseClient.rpc("get_monthly_results");
+  if (error || !data || (!data.clubs.length && !data.events.length)) {
+    card.hidden = true;
+    return;
+  }
+  const [y, m] = data.month.split("-").map(Number);
+  const label = new Date(y, m - 1, 1).toLocaleDateString("en", { month: "long", year: "numeric" });
+  const mon = new Date(y, m - 1, 1).toLocaleDateString("en", { month: "long" });
+
+  const clubLines = data.clubs.map(c => `${c.name} (${countText(c.score, "point")})`);
+  const eventLines = data.events.map(e => `“${e.title}” by ${e.club_name} (${countText(e.votes, "vote")})`);
+
+  const paragraphs = [`Congratulations to our ${label} winners!`];
+  if (data.clubs.length) {
+    paragraphs.push(`Most Active Club of ${mon}: ${joinNames(data.clubs.map(c => `${c.name} with ${countText(c.score, "point")}`))}. Thank you for all the events and updates you shared with the school this month!`);
+  }
+  if (data.events.length) {
+    paragraphs.push(`Best Event of ${mon}, chosen by your votes: ${joinNames(data.events.map(e => `“${e.title}” by ${e.club_name}`))}. A big thank you to everyone who organised it and everyone who voted.`);
+  }
+  paragraphs.push("Keep it up, clubs — a new month means a new chance to top the leaderboard!");
+  monthlyResultsDraft = { title: `${label} winners: Most Active Club & Best Event`, description: paragraphs.join("\n\n") };
+
+  card.innerHTML = `
+    <div class="monthly-results-text">
+      <p class="admin-kicker">${escapeHtml(label)} results</p>
+      ${clubLines.length ? `<p><strong>Most Active Club:</strong> ${escapeHtml(clubLines.join(", "))}</p>` : ""}
+      <p><strong>Best Event:</strong> ${eventLines.length ? escapeHtml(eventLines.join(", ")) : "no votes this month"}</p>
+    </div>
+    <button class="btn btn-accent" id="monthly-results-announce">Write announcement</button>`;
+  card.hidden = false;
+  $("monthly-results-announce").addEventListener("click", () => {
+    $("announcement-error").textContent = "";
+    $("form-announcement").reset();
+    announcementImagePicker.setUrl(null);
+    $("announcement-title").value = monthlyResultsDraft.title;
+    $("announcement-description").value = monthlyResultsDraft.description;
+    openModal("announcement-modal-overlay");
+  });
 }
 
 function renderAnnouncementsTable() {

@@ -286,6 +286,18 @@
         <div id="announcements-list" class="announcements-list compact"></div>
       </section>
 
+      <!-- Best Event of the Month: voting in the last week, winners afterwards -->
+      <section id="event-vote-section" class="home-section event-vote" aria-labelledby="event-vote-heading" hidden>
+        <div class="home-section-head">
+          <h3 class="section-subheading" id="event-vote-heading">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
+            <span id="event-vote-title">Best event of the month</span>
+          </h3>
+          <span class="event-vote-deadline" id="event-vote-deadline"></span>
+        </div>
+        <div id="event-vote-body"></div>
+      </section>
+
       <div class="home-columns">
         <section class="home-section" aria-labelledby="leaderboard-heading">
           <div class="home-section-head">
@@ -885,6 +897,25 @@
     <div class="modal-actions">
       <button type="button" class="btn btn-secondary" data-close-modal="preview-modal-overlay">Close preview</button>
     </div>
+  </div>
+</div>
+
+<!-- ===================== CELEBRATION POP-UP ===================== -->
+<div id="celebrate-overlay" class="celebrate-overlay">
+  <div class="celebrate-confetti" id="celebrate-confetti" aria-hidden="true"></div>
+  <div class="celebrate-card" role="dialog" aria-modal="true" aria-labelledby="celebrate-title" aria-describedby="celebrate-body">
+    <button class="modal-close celebrate-close" id="celebrate-close" aria-label="Close">&times;</button>
+    <div class="celebrate-art" id="celebrate-art" aria-hidden="true"></div>
+    <p class="celebrate-eyebrow" id="celebrate-eyebrow"></p>
+    <h2 class="celebrate-title" id="celebrate-title"></h2>
+    <p class="celebrate-points" id="celebrate-points"></p>
+    <p class="celebrate-body" id="celebrate-body"></p>
+    <p class="celebrate-extra" id="celebrate-extra" hidden></p>
+    <div class="celebrate-actions">
+      <button type="button" class="btn btn-secondary" id="celebrate-secondary"></button>
+      <button type="button" class="btn btn-primary" id="celebrate-primary">Awesome!</button>
+    </div>
+    <p class="celebrate-counter" id="celebrate-counter" hidden></p>
   </div>
 </div>
 

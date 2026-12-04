@@ -652,3 +652,31 @@
   width: auto;
   accent-color: var(--accent);
 }
+
+/* ---------- last month's winners (announcements section) ---------- */
+
+.monthly-results-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0 0 18px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(240, 195, 90, 0.55);
+  background: var(--gold-bg);
+}
+
+.monthly-results-card[hidden] {
+  display: none;
+}
+
+.monthly-results-text p {
+  margin: 2px 0;
+}
+
+.monthly-results-text .admin-kicker {
+  margin-bottom: 6px;
+  color: var(--gold);
+}
