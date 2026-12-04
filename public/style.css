@@ -5117,3 +5117,20 @@ a.lb-winner-row:hover strong {
   font-weight: 400;
   opacity: 0.75;
 }
+
+/* New posts: same height as the leaderboard beside it, scrolls inside */
+.home-columns {
+  align-items: start;
+}
+
+.home-new-posts {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-new-posts.is-locked #home-new-posts {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}

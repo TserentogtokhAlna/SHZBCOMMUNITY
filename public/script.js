@@ -954,6 +954,21 @@ function drawLeaderboard() {
 
 const POST_SELECT = "*, club:clubs(id, name, category, logo_url, status), photos:club_post_photos(url, position)";
 
+// The New posts box is kept exactly as tall as the leaderboard box next to
+// it; extra posts scroll inside it. On narrow screens (stacked) it's normal.
+function syncNewPostsHeight() {
+  const lb = $("home-leaderboard-section");
+  const np = $("home-new-posts-section");
+  if (!lb || !np) return;
+  const sideBySide = Math.abs(lb.getBoundingClientRect().top - np.getBoundingClientRect().top) < 2;
+  np.style.height = sideBySide && lb.offsetHeight ? `${lb.offsetHeight}px` : "";
+  np.classList.toggle("is-locked", sideBySide);
+}
+if (window.ResizeObserver) {
+  new ResizeObserver(syncNewPostsHeight).observe($("home-leaderboard-section"));
+}
+window.addEventListener("resize", syncNewPostsHeight);
+
 // "New posts" on the homepage: the newest posts of every kind — club
 // announcements, events, event results and school (admin) announcements.
 const NEW_POST_LABELS = {
@@ -971,7 +986,7 @@ async function renderHomeNewPosts() {
       .select(POST_SELECT)
       .eq("status", "approved")
       .order("published_at", { ascending: false })
-      .limit(12),
+      .limit(15),
     supabaseClient
       .from("announcements")
       .select("*")
@@ -1012,7 +1027,7 @@ async function renderHomeNewPosts() {
         : "School news",
       school: true,
     })),
-  ].sort((a, b) => b.at - a.at).slice(0, 6);
+  ].sort((a, b) => b.at - a.at).slice(0, 10);
 
   if (items.length === 0) {
     el.innerHTML = `<p class="empty-state">No posts yet.</p>`;
